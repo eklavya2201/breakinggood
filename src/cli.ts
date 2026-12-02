@@ -24,6 +24,7 @@ program
   .option("--provider <name>", "ai provider: anthropic | openai | groq | openrouter | gemini | ollama")
   .option("--model <id>", "model id for the provider")
   .option("--no-ai", "repo mode: never call an AI, heuristics only")
+  .option("--no-services", "repo mode: don't start databases/caches in Docker")
   .option("--scan-only", "repo mode: clone + safety scan, then stop", false)
   .option("--sanitize", "site mode: swap brand names/logos for neutral placeholders", false)
   .option("--capture-only", "site mode: save screenshots/DOM/API capture and stop (no AI needed)", false)
@@ -42,6 +43,7 @@ program
           open: opts.open,
           noAi: !opts.ai,
           scanOnly: opts.scanOnly,
+          services: opts.services,
           provider: opts.provider,
           model: opts.model,
         });
