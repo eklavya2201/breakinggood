@@ -49,6 +49,11 @@ page with 40 images and 9 API calls. It came back as 8 components, ~700 lines:
    real `.env`. Anything high-risk and it stops to ask you.
 4. Copy `.env.example` to `.env`, fill the `*_SECRET` / `JWT_*` style keys with
    random values, and print a table of the ones you'll have to fill in yourself.
+   If the app needs Postgres, MySQL, MongoDB or Redis (it looks at
+   `DATABASE_URL` / `REDIS_URL` / `MONGODB_URI`, the Prisma provider and the
+   dependencies), it starts them in Docker on a free port and writes the URLs
+   into `.env`. Real remote URLs are left alone. Running it again reuses the
+   same containers, so your data stays. Skip with `--no-services`.
 5. Install, start the dev server, watch the output for a `localhost:` URL, open
    your browser. Ctrl+C kills the whole process tree.
 
@@ -128,6 +133,7 @@ does repositories too.
     --model          model id
     --no-ai          repo mode: heuristics only, never call a model
     --scan-only      repo mode: clone, run the safety scan, stop
+    --no-services    repo mode: don't start databases/caches in Docker
     --sanitize       site mode: swap brand names and logos for placeholders
     --capture-only   site mode: screenshots + DOM + API capture, no model, stop
 ```

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import pc from "picocolors";
 import { resolveProvider } from "../ai/resolve.js";
@@ -11,6 +11,7 @@ import { aiRefinePlan } from "./ai-plan.js";
 import { heuristicPlan, readFacts } from "./detect-stack.js";
 import { describePlan, runInstall, runServer } from "./run.js";
 import { scanRepo } from "./scan.js";
+import { dockerAvailable, envSource, planServices, readSignals, startService, writeServiceUrls, type StartedService } from "./services.js";
 
 export interface RepoOptions extends ProviderOptions {
   dir?: string;
@@ -18,6 +19,8 @@ export interface RepoOptions extends ProviderOptions {
   open: boolean;
   noAi: boolean;
   scanOnly: boolean;
+  /** Start Postgres/MySQL/Mongo/Redis in Docker when the repo needs them. */
+  services: boolean;
 }
 
 export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Promise<void> {
@@ -90,12 +93,14 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
   if (env.created) {
     log.ok(`created .env from ${env.created}`);
     if (env.autoFilled.length) log.dim(`generated random secrets for: ${env.autoFilled.join(", ")}`);
-    if (env.needsYou.length) {
-      log.warn("these still need real values from you (the app may run in a limited mode without them):");
-      table(env.needsYou.map((n) => [pc.yellow(n.key), pc.dim(n.hint)]));
-    }
   } else {
     log.dim(existsSync(path.join(dest, ".env")) ? ".env already present" : "no .env.example — nothing to configure");
+  }
+  const filled = plan.stack === "docker" || !opts.services ? [] : await provisionServices(dest, path.basename(dest), opts.yes);
+  const needsYou = env.needsYou.filter((n) => !filled.includes(n.key));
+  if (needsYou.length) {
+    log.warn("these still need real values from you (the app may run in a limited mode without them):");
+    table(needsYou.map((n) => [pc.yellow(n.key), pc.dim(n.hint)]));
   }
 
   // 5. install
@@ -119,6 +124,44 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
   }
   const code = await runServer(dest, plan.run, { open: opts.open, knownPorts: plan.ports });
   if (code !== 0) log.warn(`process exited with code ${code}`);
+}
+
+/**
+ * Start the databases/caches the repo asks for in Docker and point .env at them.
+ * Returns the .env keys that were filled. Never throws: a failure here just
+ * means the app runs without that service, like before.
+ */
+async function provisionServices(dir: string, repoName: string, yes: boolean): Promise<string[]> {
+  const src = envSource(dir);
+  if (!src) return [];
+  const needs = planServices(readFileSync(src, "utf8"), readSignals(dir));
+  if (!needs.length) return [];
+
+  for (const n of needs) log.dim(`needs ${n.service}: ${n.why}`);
+  if (!(await dockerAvailable())) {
+    log.warn("this app needs " + needs.map((n) => n.service).join(" + ") + ". Start Docker and I'll run them for you (or fill the URLs in .env yourself).");
+    return [];
+  }
+  if (!yes) {
+    const go = await confirm(`Start ${needs.map((n) => pc.bold(n.service)).join(" + ")} in Docker for this app?`, true);
+    if (!go) return [];
+  }
+
+  const started: StartedService[] = [];
+  for (const n of needs) {
+    const sp = spinner(`starting ${n.service}…`);
+    try {
+      const s = await startService(repoName, n.service, (t) => (sp.text = t));
+      started.push(s);
+      sp.succeed(`${n.service} ${s.reused ? "already running" : "running"} on localhost:${s.port} ${pc.dim(`(container ${s.name})`)}`);
+    } catch (e) {
+      sp.fail(`${n.service}: ${(e as Error).message.split("\n")[0]}`);
+    }
+  }
+  const keys = writeServiceUrls(dir, needs, started);
+  if (keys.length) log.ok(`wrote ${keys.join(", ")} to .env`);
+  if (started.length) log.dim(`stop them later with: docker rm -f ${started.map((s) => s.name).join(" ")}`);
+  return keys;
 }
 
 function safeResolve(opts: ProviderOptions) {
