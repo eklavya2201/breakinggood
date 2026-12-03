@@ -9,8 +9,33 @@ export interface EnvReport {
 }
 
 const SECRET_RE = /(SECRET|JWT|SESSION|ENCRYPTION|SIGNING|COOKIE|NEXTAUTH_SECRET|AUTH_SECRET|MASTER_KEY|SALT)/i;
-const PLACEHOLDER_RE = /^(|your[-_ ]|change[-_ ]?me|replace|xxx+|<.*>|\.\.\.|todo|example|placeholder|dummy|0123456789abcdef)/i;
+const PLACEHOLDER_RE = /^(your[-_ ]|change[-_ ]?me|replace|xxx+|<.*>|\.\.\.|todo|example|placeholder|dummy|0123456789abcdef)/i;
 const LOCAL_OK_RE = /^(localhost|127\.0\.0\.1|http:\/\/localhost|postgres|sqlite|true|false|development|production|\d+)$/i;
+
+function stripInlineComment(value: string): string {
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const char = value[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === "\\" && quote === '"') {
+      escaped = true;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = quote === char ? null : quote ?? char;
+      continue;
+    }
+    if (char === "#" && quote === null && (i === 0 || /\s/.test(value[i - 1]))) {
+      return value.slice(0, i).trimEnd();
+    }
+  }
+  return value.trimEnd();
+}
 
 /**
  * Finds .env.example (or .env.sample / .env.template), copies it to .env if
@@ -34,7 +59,8 @@ export function prepareEnv(dir: string): EnvReport {
       continue;
     }
     const [, key, rawVal] = m;
-    const val = rawVal.replace(/^["']|["']$/g, "").trim();
+    const cleanRawVal = stripInlineComment(rawVal);
+    const val = cleanRawVal.replace(/^["']|["']$/g, "").trim();
     const isPlaceholder = PLACEHOLDER_RE.test(val);
 
     if (SECRET_RE.test(key) && (isPlaceholder || /change|secret|min_32|example/i.test(val))) {
@@ -47,7 +73,7 @@ export function prepareEnv(dir: string): EnvReport {
     } else if (val === "" && /KEY|TOKEN|PASSWORD|DSN|URL|ID|SID|EMAIL|HOST/i.test(key)) {
       report.needsYou.push({ key, hint: "(empty)" });
     }
-    out.push(line);
+    out.push(cleanRawVal === rawVal ? line : `${key}=${cleanRawVal}`);
   }
   writeFileSync(target, out.join("\n"));
   report.created = example;
