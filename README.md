@@ -190,6 +190,12 @@ A site-mode project usually runs its dev server on 5173 and a mock API on 8787.
 **Python or Java not found** (`spawn python3 ENOENT`, `spawn mvn ENOENT`; on Windows `"create .venv" exited with code ...`)
 breakinggood runs the project's toolchain but doesn't install it. Python projects use `python3 -m venv .venv` (`python` on Windows). Java projects use the repo's `mvnw`/`gradlew`, or `mvn`/`gradle`. Install Python 3 (on Windows, tick "Add python.exe to PATH") or a JDK with Maven or Gradle, open a new terminal, and check `python --version` (`python3 --version` on macOS/Linux), `java -version` and `mvn -v`.
 
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of the codebase and how repo mode and site mode work.
+
+
 ## Hacking on it
 
 ```
