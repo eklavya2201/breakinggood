@@ -28,6 +28,12 @@ Look at [good first issues](https://github.com/eklavya2201/breakinggood/labels/g
 
 One person per issue. If an issue already has an assignee, pick another one, since there are plenty. Wait until you're assigned before opening a PR. If an assigned issue sees no activity for 7 days, it goes back to the pool.
 
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for a map of the codebase and how repo mode and site mode work.
+
+
 ## PRs
 
 - One thing per PR. Add a test if the code is testable (node:test, see `src/repo/scan.test.ts`).
