@@ -1,5 +1,7 @@
 # breakinggood
 
+[![Run with breakinggood](https://img.shields.io/badge/run%20with-breakinggood-10b981?style=flat-square)](https://github.com/eklavya2201/breakinggood#what-it-actually-does)
+
 Give it a URL. It figures out the rest.
 
 ```
