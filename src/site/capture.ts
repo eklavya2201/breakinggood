@@ -90,32 +90,104 @@ export interface CaptureOptions {
   log?: (msg: string) => void;
 }
 
+export interface BrowserCandidate {
+  name: string;
+  path: string;
+}
+
 /**
- * Launches a headless browser. Prefers the user's installed Chrome/Edge so
- * nobody has to download 150 MB of Chromium first. Falls back to a Playwright
- * Chromium if present.
+ * Returns well-known install paths for Brave, Chromium, Vivaldi, and Arc
+ * (macOS) for the given OS platform and environment variables.
+ */
+export function getWellKnownBrowserPaths(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserCandidate[] {
+  if (platform === "darwin") {
+    return [
+      { name: "Brave", path: "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" },
+      { name: "Arc", path: "/Applications/Arc.app/Contents/MacOS/Arc" },
+      { name: "Vivaldi", path: "/Applications/Vivaldi.app/Contents/MacOS/Vivaldi" },
+      { name: "Chromium", path: "/Applications/Chromium.app/Contents/MacOS/Chromium" },
+    ];
+  }
+  if (platform === "win32") {
+    const localAppData = env.LOCALAPPDATA ?? "C:\\Users\\Default\\AppData\\Local";
+    const programFiles = env.PROGRAMFILES ?? "C:\\Program Files";
+    const programFilesX86 = env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)";
+    return [
+      { name: "Brave", path: `${programFiles}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe` },
+      { name: "Brave", path: `${programFilesX86}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe` },
+      { name: "Brave", path: `${localAppData}\\BraveSoftware\\Brave-Browser\\Application\\brave.exe` },
+      { name: "Vivaldi", path: `${localAppData}\\Vivaldi\\Application\\vivaldi.exe` },
+      { name: "Vivaldi", path: `${programFiles}\\Vivaldi\\Application\\vivaldi.exe` },
+      { name: "Chromium", path: `${localAppData}\\Chromium\\Application\\chrome.exe` },
+      { name: "Chromium", path: `${programFiles}\\Chromium\\Application\\chrome.exe` },
+    ];
+  }
+  if (platform === "linux") {
+    return [
+      { name: "Brave", path: "/usr/bin/brave-browser" },
+      { name: "Brave", path: "/usr/bin/brave" },
+      { name: "Brave", path: "/snap/bin/brave" },
+      { name: "Chromium", path: "/usr/bin/chromium" },
+      { name: "Chromium", path: "/usr/bin/chromium-browser" },
+      { name: "Chromium", path: "/snap/bin/chromium" },
+      { name: "Vivaldi", path: "/usr/bin/vivaldi" },
+      { name: "Vivaldi", path: "/usr/bin/vivaldi-stable" },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Launches a headless browser. Prefers the user's installed Chrome/Edge, then
+ * checks well-known paths for Brave/Arc/Vivaldi/Chromium, and falls back to
+ * Playwright's bundled Chromium if present.
  */
 async function launch(): Promise<Browser> {
-  const attempts: (() => Promise<Browser>)[] = [
-    () => chromium.launch({ channel: "chrome", headless: true }),
-    () => chromium.launch({ channel: "msedge", headless: true }),
-    () => chromium.launch({ channel: "chromium", headless: true }),
-    () => chromium.launch({ headless: true }),
-  ];
+  const attempts: { label: string; run: () => Promise<Browser> }[] = [];
   const envPath = process.env.BREAKINGGOOD_BROWSER;
-  if (envPath && existsSync(envPath)) attempts.unshift(() => chromium.launch({ executablePath: envPath, headless: true }));
+  if (envPath && existsSync(envPath)) {
+    attempts.push({
+      label: `BREAKINGGOOD_BROWSER (${envPath})`,
+      run: () => chromium.launch({ executablePath: envPath, headless: true }),
+    });
+  }
 
+  attempts.push(
+    { label: "channel:chrome", run: () => chromium.launch({ channel: "chrome", headless: true }) },
+    { label: "channel:msedge", run: () => chromium.launch({ channel: "msedge", headless: true }) },
+  );
+
+  for (const candidate of getWellKnownBrowserPaths(process.platform, process.env)) {
+    if (existsSync(candidate.path)) {
+      attempts.push({
+        label: `${candidate.name} (${candidate.path})`,
+        run: () => chromium.launch({ executablePath: candidate.path, headless: true }),
+      });
+    }
+  }
+
+  attempts.push(
+    { label: "channel:chromium", run: () => chromium.launch({ channel: "chromium", headless: true }) },
+    { label: "playwright-default", run: () => chromium.launch({ headless: true }) },
+  );
+
+  const tried: string[] = [];
   let lastErr: unknown;
   for (const a of attempts) {
+    tried.push(a.label);
     try {
-      return await a();
+      return await a.run();
     } catch (e) {
       lastErr = e;
     }
   }
   throw new Error(
-    "No Chromium-based browser found. Install Google Chrome or Microsoft Edge, run `npx playwright install chromium`, " +
-      "or set BREAKINGGOOD_BROWSER=/path/to/chrome.\n" +
+    `No Chromium-based browser found (tried: ${tried.join(", ")}). ` +
+      "Install Chrome, Edge, Brave, Vivaldi, Arc, or Chromium, run `npx playwright install chromium`, " +
+      "or set BREAKINGGOOD_BROWSER=/path/to/browser.\n" +
       String((lastErr as Error)?.message ?? "").split("\n")[0],
   );
 }
