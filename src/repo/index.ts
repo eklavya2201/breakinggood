@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pc from "picocolors";
 import { resolveProvider } from "../ai/resolve.js";
@@ -11,6 +11,7 @@ import { aiRefinePlan } from "./ai-plan.js";
 import { heuristicPlan, readFacts } from "./detect-stack.js";
 import { describePlan, runInstall, runServer } from "./run.js";
 import { scanRepo } from "./scan.js";
+import { generateDevcontainerFiles } from "./devcontainer.js";
 import { dockerAvailable, envSource, planServices, readSignals, startService, writeServiceUrls, type StartedService } from "./services.js";
 
 export interface RepoOptions extends ProviderOptions {
@@ -21,6 +22,7 @@ export interface RepoOptions extends ProviderOptions {
   scanOnly: boolean;
   /** Start Postgres/MySQL/Mongo/Redis in Docker when the repo needs them. */
   services: boolean;
+  devcontainer?: boolean;
 }
 
 export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Promise<void> {
@@ -86,6 +88,22 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
     }
   }
   if (opts.scanOnly) return;
+
+  if (opts.devcontainer) {
+    const envPath = envSource(dest);
+    const envText = envPath ? readFileSync(envPath, "utf8") : "";
+    const neededServices =
+      plan.stack === "docker" || !opts.services
+        ? []
+        : planServices(envText, readSignals(dest)).map((n) => n.service);
+    const dcFiles = generateDevcontainerFiles(plan, neededServices, path.basename(dest));
+    for (const [rel, content] of Object.entries(dcFiles)) {
+      const full = path.join(dest, rel);
+      mkdirSync(path.dirname(full), { recursive: true });
+      writeFileSync(full, content);
+      log.ok(`wrote ${rel}`);
+    }
+  }
 
   // 4. env
   log.step(4, total, "Environment");

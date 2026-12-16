@@ -25,6 +25,7 @@ program
   .option("--model <id>", "model id for the provider")
   .option("--no-ai", "repo mode: never call an AI, heuristics only")
   .option("--no-services", "repo mode: don't start databases/caches in Docker")
+  .option("--devcontainer", "repo mode: write .devcontainer/devcontainer.json from the detected plan", false)
   .option("--scan-only", "repo mode: clone + safety scan, then stop", false)
   .option("--sanitize", "site mode: swap brand names/logos for neutral placeholders", false)
   .option("--capture-only", "site mode: save screenshots/DOM/API capture and stop (no AI needed)", false)
@@ -44,6 +45,7 @@ program
           noAi: !opts.ai,
           scanOnly: opts.scanOnly,
           services: opts.services,
+          devcontainer: opts.devcontainer,
           provider: opts.provider,
           model: opts.model,
         });
