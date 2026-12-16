@@ -31,7 +31,24 @@ export class GeminiProvider implements Provider {
     }
     const json = (await res.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        cachedContentTokenCount?: number;
+      };
     };
+    if (json.usageMetadata) {
+      const inputTokens = Number(json.usageMetadata.promptTokenCount ?? 0);
+      const outputTokens = Number(json.usageMetadata.candidatesTokenCount ?? 0);
+      const cacheReadTokens = Number(json.usageMetadata.cachedContentTokenCount ?? 0);
+      if (inputTokens > 0 || outputTokens > 0) {
+        req.onUsage?.({
+          inputTokens,
+          outputTokens,
+          ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
+        });
+      }
+    }
     if (json.candidates?.[0]?.finishReason === "MAX_TOKENS") {
       throw new Error(OUTPUT_LIMIT_MESSAGE);
     }

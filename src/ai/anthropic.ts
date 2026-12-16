@@ -33,6 +33,19 @@ export class AnthropicProvider implements Provider {
     stream.on("text", (t) => req.onChunk?.(t));
     const final = await stream.finalMessage();
 
+    if (final.usage) {
+      const cacheRead = (final.usage as { cache_read_input_tokens?: number | null }).cache_read_input_tokens ?? 0;
+      const inputTokens = final.usage.input_tokens + cacheRead;
+      const outputTokens = final.usage.output_tokens;
+      if (inputTokens > 0 || outputTokens > 0) {
+        req.onUsage?.({
+          inputTokens,
+          outputTokens,
+          ...(cacheRead > 0 ? { cacheReadTokens: cacheRead } : {}),
+        });
+      }
+    }
+
     if (final.stop_reason === "refusal") {
       throw new Error(
         `The model declined this request (${final.stop_details?.category ?? "unspecified"}). ` +

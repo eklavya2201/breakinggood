@@ -1,4 +1,4 @@
-import { OUTPUT_LIMIT_MESSAGE, type CompleteRequest, type Provider } from "./provider.js";
+import { OUTPUT_LIMIT_MESSAGE, type CompleteRequest, type Provider, type TokenUsage } from "./provider.js";
 
 /**
  * OpenAI's reasoning models (gpt-5, o-series) reject `max_tokens` on chat completions
@@ -39,6 +39,7 @@ export class OpenAICompatibleProvider implements Provider {
     const body = {
       model: this.model,
       stream: true,
+      stream_options: { include_usage: true },
       [this.tokenParam]: req.maxTokens ?? 16000,
       messages: [
         { role: "system", content: req.system },
@@ -63,6 +64,7 @@ export class OpenAICompatibleProvider implements Provider {
     let full = "";
     let buffer = "";
     let finishReason: string | undefined;
+    let usage: TokenUsage | undefined;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     for (;;) {
@@ -85,11 +87,24 @@ export class OpenAICompatibleProvider implements Provider {
             req.onChunk?.(delta);
           }
           if (choice?.finish_reason) finishReason = choice.finish_reason;
+          if (json.usage) {
+            const inputTokens = Number(json.usage.prompt_tokens ?? 0);
+            const outputTokens = Number(json.usage.completion_tokens ?? 0);
+            const cacheReadTokens = Number(json.usage.prompt_tokens_details?.cached_tokens ?? 0);
+            if (inputTokens > 0 || outputTokens > 0) {
+              usage = {
+                inputTokens,
+                outputTokens,
+                ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
+              };
+            }
+          }
         } catch {
           /* ignore keep-alives */
         }
       }
     }
+    if (usage) req.onUsage?.(usage);
     if (finishReason === "length") {
       throw new Error(OUTPUT_LIMIT_MESSAGE);
     }

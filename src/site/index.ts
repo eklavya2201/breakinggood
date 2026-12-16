@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import pc from "picocolors";
 import { requireProvider } from "../ai/resolve.js";
-import type { ProviderOptions } from "../ai/provider.js";
+import { formatUsageLine, type ProviderOptions, type TokenUsage } from "../ai/provider.js";
 import type { ParsedTarget } from "../util/detect-url.js";
 import { run } from "../util/shell.js";
 import { confirm, log, spinner } from "../util/ui.js";
@@ -54,6 +54,7 @@ export async function reverseEngineerAndRun(target: ParsedTarget, opts: SiteOpti
   if (!provider!.supportsImages) log.warn("this provider has no vision — generating from DOM + tokens only");
   const gen = spinner("writing the project…");
   let chars = 0;
+  let usage: TokenUsage | undefined;
   let files: Map<string, string>;
   try {
     files = await generateProject(provider!, cap, target.name, {
@@ -62,8 +63,13 @@ export async function reverseEngineerAndRun(target: ParsedTarget, opts: SiteOpti
         chars += t.length;
         gen.text = `writing the project… ${(chars / 1000).toFixed(0)}k chars`;
       },
+      onUsage: (u) => {
+        usage = u;
+      },
     });
     gen.succeed(`generated ${files.size} files`);
+    const usageLine = usage ? formatUsageLine(provider!.model, usage) : null;
+    if (usageLine) log.dim(usageLine);
   } catch (e) {
     gen.fail("generation failed");
     throw e;

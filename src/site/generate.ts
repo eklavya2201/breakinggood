@@ -1,4 +1,4 @@
-import type { Provider } from "../ai/provider.js";
+import type { Provider, TokenUsage } from "../ai/provider.js";
 import { FILE_FORMAT_INSTRUCTIONS, parseFileBlocks } from "../ai/files.js";
 import type { Capture } from "./capture.js";
 
@@ -6,6 +6,7 @@ export interface GenerateOptions {
   /** Replace brand names/logos with neutral placeholders. */
   sanitize: boolean;
   onChunk?: (t: string) => void;
+  onUsage?: (usage: TokenUsage) => void;
 }
 
 const SYSTEM = `You are a senior front-end engineer who rebuilds websites from a reverse-engineering capture: screenshots, a simplified DOM, computed design tokens and the network calls the page made.
@@ -31,7 +32,7 @@ export async function generateProject(provider: Provider, cap: Capture, name: st
     ? [...cap.screenshotsDesktop, ...cap.screenshotsMobile].map((b64) => ({ mediaType: "image/jpeg" as const, base64: b64 }))
     : [];
 
-  const text = await provider.complete({ system: SYSTEM, prompt, images, maxTokens: 128000, onChunk: opts.onChunk });
+  const text = await provider.complete({ system: SYSTEM, prompt, images, maxTokens: 128000, onChunk: opts.onChunk, onUsage: opts.onUsage });
   const files = parseFileBlocks(text);
   if (!files.has("package.json") || !files.has("src/App.jsx")) {
     throw new Error(`The model returned ${files.size} file(s) but not a complete project. Try again or use a different --provider/--model.`);

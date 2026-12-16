@@ -182,3 +182,65 @@ test("includes the HTTP status in non-success response errors", async () => {
     /Test API error 503/,
   );
 });
+
+import { formatUsageLine, type TokenUsage } from "./provider.js";
+
+test("sends stream_options.include_usage and parses final usage chunk", async () => {
+  const response = streamResponse([
+    'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":41200,"completion_tokens":18900,"prompt_tokens_details":{"cached_tokens":30100}}}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+
+  let sentBody: Record<string, unknown> | undefined;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    sentBody = JSON.parse(String(init?.body ?? "{}"));
+    return response;
+  };
+
+  let reported: TokenUsage | undefined;
+  try {
+    const result = await provider().complete({
+      system: "system",
+      prompt: "prompt",
+      onUsage: (u) => {
+        reported = u;
+      },
+    });
+    assert.equal(result, "ok");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.deepEqual(sentBody?.stream_options, { include_usage: true });
+  assert.deepEqual(reported, { inputTokens: 41200, outputTokens: 18900, cacheReadTokens: 30100 });
+});
+
+test("omits onUsage when stream has no usage (e.g. Ollama/Groq)", async () => {
+  const response = streamResponse([
+    'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":"stop"}]}\n\n',
+    "data: [DONE]\n\n",
+  ]);
+  let called = false;
+  await withFetch(response, () =>
+    provider().complete({
+      system: "system",
+      prompt: "prompt",
+      onUsage: () => {
+        called = true;
+      },
+    }),
+  );
+  assert.equal(called, false);
+});
+
+test("formatUsageLine formats known model cost and omits cost for unknown models", () => {
+  const known = formatUsageLine("claude-opus-5-5", { inputTokens: 41200, outputTokens: 18900, cacheReadTokens: 30100 });
+  assert.match(known ?? "", /^tokens: 41\.2k in \/ 18\.9k out \(cache read 30\.1k\) · ~\$\d+\.\d{2}$/);
+
+  const unknown = formatUsageLine("custom-local-model", { inputTokens: 1200, outputTokens: 400 });
+  assert.equal(unknown, "tokens: 1.2k in / 400 out");
+
+  assert.equal(formatUsageLine("gpt-5", { inputTokens: 0, outputTokens: 0 }), null);
+});
