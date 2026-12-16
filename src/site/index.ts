@@ -98,7 +98,11 @@ export async function reverseEngineerAndRun(target: ParsedTarget, opts: SiteOpti
 
   // 5. run
   log.step(5, total, "Run");
-  await runServer(dest, { cmd: "npm", args: ["run", "dev"], label: "npm run dev" }, { open: opts.open, knownPorts: [5173] });
+  await runServer(
+    dest,
+    { cmd: "npm", args: ["run", "dev"], label: "npm run dev" },
+    { open: opts.open, knownPorts: [5173], ignorePorts: [8787] },
+  );
 }
 
 function saveCapture(dest: string, cap: Capture): void {
