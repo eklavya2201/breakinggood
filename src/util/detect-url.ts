@@ -24,7 +24,14 @@ export function parseTarget(input: string): ParsedTarget {
     return { mode: "repo", url: raw, cloneUrl: raw, name: p.split("/").pop()!, };
   }
 
-  const u = new URL(raw);
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error(
+      `"${input.trim()}" is not a valid URL. Try a repo such as https://github.com/owner/repo or a website such as https://example.com`,
+    );
+  }
   const host = u.hostname.toLowerCase();
 
   if (GIT_HOSTS.includes(host) || u.pathname.endsWith(".git")) {

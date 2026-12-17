@@ -35,8 +35,8 @@ program
       program.help();
       return;
     }
-    const target = parseTarget(url);
     try {
+      const target = parseTarget(url);
       if (target.mode === "repo") {
         await cloneAndRun(target, {
           dir: opts.dir,
