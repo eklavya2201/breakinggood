@@ -6,6 +6,7 @@ import {
   CHALLENGE_MARKERS,
   dismissCookieBanners,
   extractRootCssVars,
+  getWellKnownBrowserPaths,
   isChallengePage,
 } from "./capture.js";
 
@@ -173,4 +174,32 @@ test("limits captured custom properties to forty entries", () => {
   const cssVars = extractRootCssVars([{ selectorText: ":root", declarations }]);
 
   assert.equal(Object.keys(cssVars).length, 40);
+});
+
+test("getWellKnownBrowserPaths returns macOS paths for Brave, Arc, Vivaldi, and Chromium", () => {
+  const paths = getWellKnownBrowserPaths("darwin", {});
+  const names = paths.map((p) => p.name);
+  assert.ok(names.includes("Brave"));
+  assert.ok(names.includes("Arc"));
+  assert.ok(names.includes("Vivaldi"));
+  assert.ok(names.includes("Chromium"));
+});
+
+test("getWellKnownBrowserPaths expands win32 LOCALAPPDATA and PROGRAMFILES", () => {
+  const paths = getWellKnownBrowserPaths("win32", {
+    LOCALAPPDATA: "D:\\Users\\alice\\AppData\\Local",
+    PROGRAMFILES: "D:\\Program Files",
+    "PROGRAMFILES(X86)": "D:\\Program Files (x86)",
+  });
+  assert.ok(paths.some((p) => p.name === "Brave" && p.path.startsWith("D:\\Program Files\\BraveSoftware")));
+  assert.ok(paths.some((p) => p.name === "Brave" && p.path.startsWith("D:\\Users\\alice\\AppData\\Local\\BraveSoftware")));
+  assert.ok(paths.some((p) => p.name === "Vivaldi" && p.path.startsWith("D:\\Users\\alice\\AppData\\Local\\Vivaldi")));
+  assert.ok(paths.some((p) => p.name === "Chromium" && p.path.startsWith("D:\\Users\\alice\\AppData\\Local\\Chromium")));
+});
+
+test("getWellKnownBrowserPaths returns Linux paths for Brave, Chromium, and Vivaldi", () => {
+  const paths = getWellKnownBrowserPaths("linux", {});
+  assert.ok(paths.some((p) => p.name === "Brave" && p.path === "/usr/bin/brave-browser"));
+  assert.ok(paths.some((p) => p.name === "Chromium" && p.path === "/usr/bin/chromium"));
+  assert.ok(paths.some((p) => p.name === "Vivaldi" && p.path === "/usr/bin/vivaldi"));
 });
