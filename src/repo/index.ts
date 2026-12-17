@@ -23,6 +23,14 @@ export interface RepoOptions extends ProviderOptions {
   services: boolean;
 }
 
+/** Turn git's clone output into one clear line when the repo is private or missing. */
+export function explainCloneFailure(output: string): string {
+  if (/Repository not found|Authentication failed|could not read Username|terminal prompts disabled/i.test(output)) {
+    return "this repo is private or doesn't exist. If it's yours, clone it yourself and run `breakinggood <folder>`";
+  }
+  return "git clone failed:\n" + output.trim();
+}
+
 export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Promise<void> {
   const total = 6;
   const dest = path.resolve(opts.dir ?? target.name);
@@ -36,8 +44,13 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
     const args = ["clone", "--depth", "1"];
     if (target.branch) args.push("--branch", target.branch);
     args.push(target.cloneUrl!, dest);
-    const res = await run("git", args, { cwd: process.cwd(), quiet: true });
-    if (res.code !== 0) throw new Error("git clone failed:\n" + res.output.trim());
+    // Fail instead of hanging on a credential prompt for private or missing repos.
+    const res = await run("git", args, {
+      cwd: process.cwd(),
+      quiet: true,
+      env: { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
+    });
+    if (res.code !== 0) throw new Error(explainCloneFailure(res.output));
     log.ok(`cloned into ${pc.bold(path.relative(process.cwd(), dest) || ".")}`);
   }
 
