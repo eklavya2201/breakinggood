@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { listProviders } from "./ai/resolve.js";
 import { cloneAndRun } from "./repo/index.js";
 import { reverseEngineerAndRun } from "./site/index.js";
+import { detectGitRemoteUrl, formatBadgeSnippet } from "./util/badge.js";
 import { parseTarget } from "./util/detect-url.js";
 import { banner, log } from "./util/ui.js";
 
@@ -78,6 +79,15 @@ program
     console.log();
     console.log(pc.dim("  set ANTHROPIC_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY or OLLAMA_HOST"));
     console.log(pc.dim("  override with --provider / --model or BREAKINGGOOD_PROVIDER / BREAKINGGOOD_MODEL"));
+  });
+
+program
+  .command("badge")
+  .description("print a 'Run with breakinggood' README badge snippet")
+  .argument("[url]", "repository URL (defaults to current git origin remote)")
+  .action((url?: string) => {
+    const resolved = url ?? detectGitRemoteUrl();
+    console.log(formatBadgeSnippet(resolved));
   });
 
 program
