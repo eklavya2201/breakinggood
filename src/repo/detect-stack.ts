@@ -89,6 +89,8 @@ export function readFacts(dir: string): RepoFacts {
   return facts;
 }
 
+const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"];
+
 function detectStack(f: RepoFacts): Stack {
   const has = (p: string) => existsSync(path.join(f.dir, p));
   if (f.packageJson) return "node";
@@ -99,9 +101,47 @@ function detectStack(f: RepoFacts): Stack {
   if (has("composer.json") || has("artisan")) return "php";
   if (has("pom.xml") || has("build.gradle") || has("build.gradle.kts")) return "java";
   if (readdirSync(f.dir).some((x) => /\.(csproj|sln)$/.test(x))) return "dotnet";
-  if (has("docker-compose.yml") || has("docker-compose.yaml") || has("compose.yml") || has("compose.yaml")) return "docker";
+  if (COMPOSE_FILES.some(has)) return "docker";
   if (has("index.html")) return "static";
   return "unknown";
+}
+
+/** Read fixed host ports only. Leave dynamic mappings and unusual YAML to runtime detection. */
+function composePorts(dir: string): number[] {
+  const file = COMPOSE_FILES.find((name) => existsSync(path.join(dir, name)));
+  if (!file) return [];
+  let contents: string;
+  try {
+    contents = readFileSync(path.join(dir, file), "utf8");
+  } catch {
+    return [];
+  }
+
+  const ports = new Set<number>();
+  let portsIndent = -1;
+  for (const line of contents.split("\n")) {
+    const text = line.replace(/#.*/, "").trim();
+    if (!text) continue;
+    const indent = line.search(/\S/);
+    if (text === "ports:") {
+      portsIndent = indent;
+      continue;
+    }
+    if (portsIndent < 0) continue;
+    // YAML also allows the list dashes to line up with the "ports:" key.
+    if (indent < portsIndent || (indent === portsIndent && !text.startsWith("-"))) {
+      portsIndent = -1;
+      continue;
+    }
+
+    // Short form: [IP:]HOST:CONTAINER[/protocol]. Long form: published may be the first key.
+    const mapping = text.match(/^-\s+(['"]?)(?:(?:[\d.]+|\[[\da-f:]+\]):)?(\d+):\d+(?:\/(?:tcp|udp))?\1$/i)
+      ?? text.match(/^(?:-\s+)?published:\s*(['"]?)(\d+)\1$/);
+    if (!mapping) continue;
+    const port = Number(mapping[2]);
+    if (port > 0 && port <= 65535) ports.add(port);
+  }
+  return [...ports];
 }
 
 function nodePackageManager(dir: string, pkg: Record<string, unknown>): string {
@@ -224,6 +264,7 @@ export function heuristicPlan(f: RepoFacts): RunPlan {
       break;
     case "docker":
       plan.run = { cmd: "docker", args: ["compose", "up"], label: "docker compose up" };
+      plan.ports = composePorts(d);
       plan.confident = true;
       break;
     case "static":
