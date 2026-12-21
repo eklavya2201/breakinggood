@@ -6,6 +6,7 @@ import type { ProviderOptions } from "../ai/provider.js";
 import type { ParsedTarget } from "../util/detect-url.js";
 import { prepareEnv } from "../util/env-file.js";
 import { run, which } from "../util/shell.js";
+import { cloneFailureMessage } from "../util/git-errors.js";
 import { confirm, log, spinner, table } from "../util/ui.js";
 import { aiRefinePlan } from "./ai-plan.js";
 import { heuristicPlan, readFacts } from "./detect-stack.js";
@@ -36,8 +37,13 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
     const args = ["clone", "--depth", "1"];
     if (target.branch) args.push("--branch", target.branch);
     args.push(target.cloneUrl!, dest);
-    const res = await run("git", args, { cwd: process.cwd(), quiet: true });
-    if (res.code !== 0) throw new Error("git clone failed:\n" + res.output.trim());
+    // Never let git open a credential prompt or GCM window: fail instead.
+    const res = await run("git", args, {
+      cwd: process.cwd(),
+      quiet: true,
+      env: { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
+    });
+    if (res.code !== 0) throw new Error(cloneFailureMessage(res.output));
     log.ok(`cloned into ${pc.bold(path.relative(process.cwd(), dest) || ".")}`);
   }
 
