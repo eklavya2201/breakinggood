@@ -47,3 +47,15 @@ export default () => null
 test("file blocks refuse path traversal", () => {
   assert.throws(() => parseFileBlocks("=== FILE: ../evil ===\nx\n=== END FILE ==="));
 });
+
+test("bad input → one friendly error, not a TypeError", () => {
+  assert.throws(
+    () => parseTarget("not a url"),
+    (err: Error) => {
+      assert.equal(err.name, "Error");
+      assert.match(err.message, /not a URL breakinggood understands/);
+      assert.match(err.message, /github\.com\/owner\/repo/);
+      return true;
+    },
+  );
+});
