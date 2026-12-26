@@ -126,6 +126,7 @@ export function runServer(
 export function describePlan(plan: RunPlan): void {
   log.dim(`stack: ${plan.stack}${plan.packageManager ? ` (${plan.packageManager})` : ""}`);
   for (const r of plan.reasons) log.dim(r);
+  for (const r of plan.rejected ?? []) log.warn(r);
   if (plan.install.length) log.dim("install: " + plan.install.map((c) => c.label).join("  →  "));
   log.dim("run:     " + (plan.run?.label ?? pc.yellow("nothing to run")));
 }

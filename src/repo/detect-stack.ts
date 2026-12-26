@@ -30,6 +30,8 @@ export interface RunPlan {
   ports: number[];
   /** Why we chose this — printed for the user. */
   reasons: string[];
+  /** AI suggestions that were not on the allowlist, and why. Shown to the user. */
+  rejected?: string[];
   /** Low confidence → we'll ask the AI to double-check if available. */
   confident: boolean;
 }
