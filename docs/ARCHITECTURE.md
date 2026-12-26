@@ -21,7 +21,7 @@ flowchart TD
 ```
 
 1. **clone** — `git clone --depth 1` into the target directory. Existing directories are reused (delete them for a fresh clone).
-2. **detect** — `readFacts` (detect-stack.ts) reads package.json, lockfiles, Dockerfiles and CI to build facts; `heuristicPlan` turns them into an install/run plan. If the heuristics are unsure and an AI provider is available, `aiRefinePlan` (ai-plan.ts) reads the README and refines the plan.
+2. **detect** — `readFacts` (detect-stack.ts) reads package.json, lockfiles, Dockerfiles and CI to build facts; `heuristicPlan` turns them into an install/run plan. If the heuristics are unsure and an AI provider is available, `aiRefinePlan` (ai-plan.ts) reads the README and refines the plan. The README is untrusted, so every command the AI suggests must match a form in `command-allowlist.ts`; anything else is ignored and the user is told why.
 3. **scan** — `scanRepo` (scan.ts) checks install scripts, registries, publish dates and obfuscation. High-severity findings ask for confirmation unless `--yes`.
 4. **env** — `prepareEnv` (util/env-file.ts) creates `.env` from `.env.example`, generating random secrets where safe and listing what you still must fill in. If the stack needs databases/caches (Postgres, MySQL, Mongo, Redis), `services.ts` can start them in Docker and rewrite `.env` to point at them.
 5. **install** — `runInstall` (run.ts) runs the planned install command(s).
