@@ -11,6 +11,7 @@ import { confirm, log, spinner, table } from "../util/ui.js";
 import { aiRefinePlan } from "./ai-plan.js";
 import { heuristicPlan, readFacts } from "./detect-stack.js";
 import { describePlan, runInstall, runServer } from "./run.js";
+import { verifyCheckout } from "./checkout.js";
 import { scanRepo } from "./scan.js";
 import { dockerAvailable, envSource, planServices, readSignals, startService, writeServiceUrls, type StartedService } from "./services.js";
 
@@ -24,14 +25,15 @@ export interface RepoOptions extends ProviderOptions {
   services: boolean;
 }
 
-export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Promise<void> {
+export async function clone(target: ParsedTarget, opts: RepoOptions): Promise<string> {
   const total = 6;
   const dest = path.resolve(opts.dir ?? target.name);
 
   // 1. clone
   log.step(1, total, `Clone ${pc.cyan(target.cloneUrl!)}`);
   if (existsSync(dest)) {
-    log.warn(`${dest} already exists — reusing it (delete it for a fresh clone).`);
+    verifyCheckout(dest, target.cloneUrl!);
+    log.ok(`reusing ${dest} (matching origin)`);
   } else {
     if (!which("git")) throw new Error("git is not installed or not on PATH.");
     const args = ["clone", "--depth", "1"];
@@ -47,6 +49,11 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
     log.ok(`cloned into ${pc.bold(path.relative(process.cwd(), dest) || ".")}`);
   }
 
+  return dest;
+}
+
+export async function prepareAndRun(dest: string, opts: RepoOptions): Promise<void> {
+  const total = 6;
   // 2. understand
   log.step(2, total, "Detect the stack");
   const facts = readFacts(dest);
@@ -86,7 +93,7 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
     if (worst === "high" && !opts.yes) {
       const go = await confirm(pc.red("High-risk patterns found. Install anyway?"), false);
       if (!go) {
-        log.info("Stopped. The clone is still on disk if you want to inspect it.");
+        log.info("Stopped. The project is still on disk if you want to inspect it.");
         return;
       }
     }
@@ -125,7 +132,7 @@ export async function cloneAndRun(target: ParsedTarget, opts: RepoOptions): Prom
   // 6. run
   log.step(6, total, "Run");
   if (!plan.run) {
-    log.warn("This looks like a library — nothing to start. It's cloned and installed.");
+    log.warn("This looks like a library — nothing to start. It's installed.");
     return;
   }
   const code = await runServer(dest, plan.run, { open: opts.open, knownPorts: plan.ports });
