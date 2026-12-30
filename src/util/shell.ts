@@ -19,7 +19,7 @@ export function run(
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
       env: { ...process.env, ...opts.env },
-      shell: isWindows, // lets npm/pip/.cmd shims resolve on Windows
+      shell: isWindows && cmd !== "git", // Git accepts argv directly; Windows command shims need a shell.
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";

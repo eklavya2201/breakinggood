@@ -180,6 +180,8 @@ npx breakinggood https://github.com/someone/some-app --no-ai   # repo mode: heur
 ```
 
 **Port already in use**
+Run a local project in place with `npx breakinggood ./my-app`. For a remote repository, `npx breakinggood https://github.com/owner/app --dir ./demo` reuses an existing checkout only when its origin matches.
+
 breakinggood doesn't pick ports. It starts the project's own dev server and opens the first `localhost` URL that server prints. Some servers (Vite) move to the next free port and breakinggood opens that one. Others fail, for example with `EADDRINUSE`, and breakinggood ends with `process exited with code 1`. Stop whatever holds the port, then run the same command with the same `--dir` again (an existing folder is reused, not cloned again):
 
 ```

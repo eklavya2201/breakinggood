@@ -13,6 +13,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { captureSite } from "./site/capture.js";
 import { heuristicPlan, readFacts } from "./repo/detect-stack.js";
+import { verifyCheckout } from "./repo/checkout.js";
 import { scanRepo } from "./repo/scan.js";
 import { prepareEnv } from "./util/env-file.js";
 import { parseTarget } from "./util/detect-url.js";
@@ -95,7 +96,9 @@ export async function startMcpServer(): Promise<void> {
     async ({ url, dir, force }) => {
       const t = parseTarget(url);
       const dest = path.resolve(dir ?? t.name);
-      if (!existsSync(dest)) {
+      if (existsSync(dest)) {
+        verifyCheckout(dest, t.cloneUrl ?? url);
+      } else {
         const args = ["clone", "--depth", "1", ...(t.branch ? ["--branch", t.branch] : []), t.cloneUrl ?? url, dest];
         const r = await run("git", args, { cwd: process.cwd(), quiet: true });
         if (r.code !== 0) throw new Error("git clone failed: " + r.output.slice(-800));
@@ -126,7 +129,9 @@ async function ensureCheckout(target: string): Promise<string> {
   const t = parseTarget(target);
   if (t.mode !== "repo") throw new Error("scan_repo needs a git URL or a local path");
   const dest = path.join(os.tmpdir(), "breakinggood", "repos", t.name);
-  if (!existsSync(dest)) {
+  if (existsSync(dest)) {
+    verifyCheckout(dest, t.cloneUrl!);
+  } else {
     mkdirSync(path.dirname(dest), { recursive: true });
     const r = await run("git", ["clone", "--depth", "1", t.cloneUrl!, dest], { cwd: process.cwd(), quiet: true });
     if (r.code !== 0) throw new Error("git clone failed: " + r.output.slice(-800));

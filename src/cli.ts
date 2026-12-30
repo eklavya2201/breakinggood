@@ -3,7 +3,8 @@ import { Command } from "commander";
 import pc from "picocolors";
 import { createRequire } from "node:module";
 import { listProviders } from "./ai/resolve.js";
-import { cloneAndRun } from "./repo/index.js";
+import { localDirectory } from "./repo/checkout.js";
+import { clone, prepareAndRun } from "./repo/index.js";
 import { reverseEngineerAndRun } from "./site/index.js";
 import { detectGitRemoteUrl, formatBadgeSnippet } from "./util/badge.js";
 import { parseTarget } from "./util/detect-url.js";
@@ -18,7 +19,7 @@ program
   .name("breakinggood")
   .description("One command. Any URL. Cloned, reverse-engineered, running.")
   .version(version)
-  .argument("[url]", "GitHub/GitLab repo URL → clone & run.  Any other URL → rebuild as code & run.")
+  .argument("[target]", "Local folder → run in place. GitHub/GitLab repo URL → clone & run.  Any other URL → rebuild as code & run.")
   .option("-d, --dir <path>", "target directory (default: derived from the URL)")
   .option("-y, --yes", "don't ask, just go", false)
   .option("--no-open", "don't open the browser")
@@ -26,7 +27,7 @@ program
   .option("--model <id>", "model id for the provider")
   .option("--no-ai", "repo mode: never call an AI, heuristics only")
   .option("--no-services", "repo mode: don't start databases/caches in Docker")
-  .option("--scan-only", "repo mode: clone + safety scan, then stop", false)
+  .option("--scan-only", "repo mode: prepare checkout + safety scan, then stop", false)
   .option("--sanitize", "site mode: swap brand names/logos for neutral placeholders", false)
   .option("--capture-only", "site mode: save screenshots/DOM/API capture and stop (no AI needed)", false)
   .action(async (url: string | undefined, opts) => {
@@ -36,9 +37,11 @@ program
       return;
     }
     try {
-      const target = parseTarget(url);
-      if (target.mode === "repo") {
-        await cloneAndRun(target, {
+      const local = localDirectory(url);
+      if (local && opts.dir !== undefined) throw new Error("--dir is only for remote targets. A local folder runs in place.");
+      const target = local ? undefined : parseTarget(url);
+      if (!target || target.mode === "repo") {
+        const repoOpts = {
           dir: opts.dir,
           yes: opts.yes,
           open: opts.open,
@@ -47,7 +50,10 @@ program
           services: opts.services,
           provider: opts.provider,
           model: opts.model,
-        });
+        };
+        if (local) log.step(1, 6, `Use local folder ${local}`);
+        const dir = target ? await clone(target, repoOpts) : local!;
+        await prepareAndRun(dir, repoOpts);
       } else {
         await reverseEngineerAndRun(target, {
           dir: opts.dir,
