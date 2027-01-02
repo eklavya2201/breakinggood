@@ -38,6 +38,20 @@ export function parseTarget(input: string): ParsedTarget {
   if (GIT_HOSTS.includes(host) || u.pathname.endsWith(".git")) {
     const parts = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
     if (parts.length >= 2) {
+      if (host === "gitlab.com") {
+        const marker = parts.indexOf("-");
+        const projectParts = marker === -1 ? parts : parts.slice(0, marker);
+        if (projectParts.length >= 2) {
+          const repo = projectParts.at(-1)!.replace(/\.git$/, "");
+          return {
+            mode: "repo",
+            url: raw,
+            cloneUrl: `${u.protocol}//${host}/${projectParts.join("/")}.git`,
+            name: repo,
+            branch: marker !== -1 && parts[marker + 1] === "tree" ? parts[marker + 2] : undefined,
+          };
+        }
+      }
       const [owner, repoRaw, kind, branch] = parts;
       const repo = repoRaw.replace(/\.git$/, "");
       const cloneUrl = `${u.protocol}//${host}/${owner}/${repo}.git`;
